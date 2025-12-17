@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>행동경제학 시장 결과 비교</title>
+    <!-- Tailwind CSS 로드 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Inter 폰트 사용 */
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700;800&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f0f4f8; /* Light blue-gray background */
+        }
+        .container-card {
+            background-color: #ffffff;
+            border-radius: 1rem; /* rounded-2xl */
+            box-shadow: 0 10px 15px rgba(0, 0, 0, 0.1);
+            transition: all 0.3s ease;
+            height: 100%; /* Ensure cards are same height */
+        }
+        .rational { color: #10b981; } /* Emerald */
+        .loss-aversion { color: #f97316; } /* Orange */
+        .present-bias { color: #ef4444; } /* Red */
+
+        /* 높이 일치를 위한 flexbox 사용 */
+        .comparison-grid > div {
+            display: flex;
+            flex-direction: column;
+        }
+    </style>
+</head>
+<body class="p-4 md:p-10 flex flex-col items-center min-h-screen">
+
+    <div class="max-w-6xl w-full">
+        <h1 class="text-3xl font-extrabold text-gray-900 mb-2 text-center">합리성 vs 제한된 합리성 시장 결과 비교</h1>
+        <p class="text-gray-600 mb-8 text-center">소비자의 인지 편향이 시장 결과(가격 분산, 기업 전략, 후생)에 미치는 영향을 직접 비교합니다.</p>
+
+        <!-- 결과 비교 그리드 -->
+        <div id="comparisonGrid" class="comparison-grid grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <!-- JavaScript가 여기에 세 개의 소비자 유형 카드를 생성합니다. -->
+        </div>
+
+        <!-- Firebase 및 JS 로직 -->
+        <script type="module">
+            import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+            import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+            import { getFirestore, setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+            // Firebase Setup (사용자 ID 표시를 위해 유지)
+            setLogLevel('Debug');
+            let app, db, auth, userId = 'loading...';
+            const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {};
+            const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+            async function initializeFirebase() {
+                try {
+                    if (Object.keys(firebaseConfig).length > 0) {
+                        app = initializeApp(firebaseConfig);
+                        auth = getAuth(app);
+                        db = getFirestore(app);
+                        onAuthStateChanged(auth, (user) => {
+                            userId = user ? user.uid : '(익명)';
+                        });
+                        if (initialAuthToken) {
+                            await signInWithCustomToken(auth, initialAuthToken);
+                        } else {
+                            await signInAnonymously(auth);
+                        }
+                    }
+                } catch (error) {
+                    console.error("Firebase 초기화 또는 인증 중 오류 발생:", error);
+                }
+            }
+            initializeFirebase();
+
+            // ----------------------------------------------------
+            // 행동경제학 시뮬레이션 모델 (개념적 값)
+            // ----------------------------------------------------
+
+            // 시뮬레이션 결과 데이터 정의 (개념적 비교를 위한 값)
+            const SIMULATION_DATA = {
+                'rational': {
+                    label: '완전 합리적 소비자',
+                    dispersion: '최소 (5%)',
+                    welfare: '최대 (100점)',
+                    profit: '최소 (0점)',
+                    strategy: '한계 비용 가격 책정 (Perfect Competition). 소비자가 완벽하게 비교하여 가격이 균일해짐.',
+                    paradox: '후생 감소 없음. 소비자의 선택이 최적화되어 시장 효율성 극대화.'
+                },
+                'loss-aversion': {
+                    label: '손실 회피 소비자',
+                    dispersion: '낮음 (3%)',
+                    welfare: '감소 (80점)',
+                    profit: '높음 (40점)',
+                    strategy: '기준 가격(Reference Pricing), 묶음 가격(Bundling). 소비자의 기준점에서 손실로 인식되지 않도록 가격 구조화.',
+                    paradox: '기업이 기준점 조작을 통해 가격을 올림에도 불구하고, 소비자가 이를 큰 손실로 인식하지 않아 발생하는 후생 감소.'
+                },
+                'present-bias': {
+                    label: '현재 편향 소비자',
+                    dispersion: '최대 (15%)',
+                    welfare: '심각하게 감소 (60점)',
+                    profit: '최대 (60점)',
+                    strategy: '낮은 선불 가격 / 높은 후불 가격 (Low Front-End/High Back-End). 즉각적인 유혹에 반응하도록 가격 구조화.',
+                    paradox: '단기적 효용에 집중해 장기적 비효용을 무시함으로써, 소비자가 스스로 자신의 후생을 파괴하는 선택을 반복.'
+                }
+            };
+
+            const comparisonGrid = document.getElementById('comparisonGrid');
+
+            /**
+             * 시뮬레이션 데이터를 기반으로 세 가지 소비자 유형별 비교 카드를 렌더링합니다.
+             */
+            function renderComparison() {
+                let htmlContent = '';
+
+                Object.keys(SIMULATION_DATA).forEach(type => {
+                    const data = SIMULATION_DATA[type];
+                    const colorClass = type.replace('-', '');
+                    let borderColor = '';
+
+                    if (type === 'rational') borderColor = 'border-emerald-500';
+                    else if (type === 'loss-aversion') borderColor = 'border-orange-500';
+                    else if (type === 'present-bias') borderColor = 'border-red-500';
+
+                    htmlContent += `
+                        <div class="container-card p-6 ${borderColor} border-t-8 flex flex-col justify-between">
+                            <div>
+                                <h3 class="text-xl font-extrabold mb-5 ${colorClass} pt-2">${data.label}</h3>
+
+                                <div class="space-y-4 mb-6">
+                                    <!-- 가격 분산 -->
+                                    <div class="bg-gray-50 p-3 rounded-lg border-b-2 border-gray-200">
+                                        <p class="text-sm font-medium text-gray-500">가격 분산</p>
+                                        <div class="text-2xl font-bold ${colorClass}">${data.dispersion}</div>
+                                    </div>
+
+                                    <!-- 소비자 후생 -->
+                                    <div class="bg-gray-50 p-3 rounded-lg border-b-2 border-gray-200">
+                                        <p class="text-sm font-medium text-gray-500">소비자 후생</p>
+                                        <div class="text-2xl font-bold ${colorClass}">${data.welfare}</div>
+                                    </div>
+
+                                    <!-- 기업 이윤 -->
+                                    <div class="bg-gray-50 p-3 rounded-lg border-b-2 border-gray-200">
+                                        <p class="text-sm font-medium text-gray-500">기업 이윤</p>
+                                        <div class="text-2xl font-bold ${colorClass}">${data.profit}</div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- 상세 분석 섹션 (카드의 하단에 위치) -->
+                            <div>
+                                <!-- 기업 전략 -->
+                                <div class="mt-6 pt-4 border-t border-gray-200">
+                                    <h4 class="text-md font-bold text-gray-700 mb-1">기업의 최적 전략</h4>
+                                    <p class="text-sm text-gray-600">${data.strategy}</p>
+                                </div>
+
+                                <!-- 후생 역설 분석 -->
+                                <div class="mt-4 pt-4 border-t border-gray-200">
+                                    <h4 class="text-md font-bold text-gray-700 mb-1">후생 역설 분석</h4>
+                                    <p class="text-sm text-gray-600">${data.paradox}</p>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                });
+
+                comparisonGrid.innerHTML = htmlContent;
+            }
+
+            window.onload = () => {
+                 renderComparison();
+            };
+        </script>
+    </div>
+</body>
+</html>
